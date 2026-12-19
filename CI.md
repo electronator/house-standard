@@ -52,6 +52,19 @@ Four rules came out of it:
   minutes after a correct commit, and the first reading said the rule was missing when it was
   not; the commit was read a second time at its own sha and the rule was there.
 
+## When a step's log is truncated
+
+A step that prints a lot is cut off in the web view - "This step has been truncated due to its
+large size" - and the line that explains the failure is usually inside the cut. The runner still
+has all of it. Gradle keeps its own daemon log on the box at
+`_diag/../_gradle/daemon/<gradle-version>/daemon-*.out.log`, relative to the runner's directory
+(for example `/opt/actions-runner-<repo>/_gradle/daemon/...`): outside the workspace, so it
+outlives a cleaned checkout, and written by the daemon rather than by the step, so it survives a
+step that was killed by its timeout. Read it there.
+
+The failure-log upload in the shared workflow is a convenience on top of that, not the only
+route. A repository whose own workflow has no such step is not out of evidence.
+
 ## Adding an app
 
 Create `.github/workflows/android.yml` in the app's repository:
@@ -116,6 +129,10 @@ empty output directory is the failure mode this exists to prevent.
 
 ## Current pin
 
-`6376556c5d12f9b12248c8e46e9c46a6d90de3fe`, carried by all three callers
-(bookverse, quran-offline, kanz-almohamy). The pin moves by rolling it out one caller at a
-time.
+`3687d042159b7dde14011667a4f6f0c28e60d79f`, carried by all six callers: bookverse, quran-offline,
+kanz-almohamy, waraqa-reader, docscan and sekka. Each one names that sha in its own caller file,
+not a branch and not a tag. The pin moves by rolling it out one caller at a time.
+
+Two of them are worth knowing about when reading a run. docscan's default branch is `master`, so a
+change committed to `main` there produces a run of the old workflow and looks like a change that
+did nothing. sekka calls the workflow twice, for its customer and captain builds.
