@@ -1,0 +1,289 @@
+# One Android build definition for every app in this estate.
+#
+# Callers do not copy these steps. A repository adds a six-line workflow that calls this
+# file with its project path (see "Adding an app to the shared build" in the README):
+#
+#   jobs:
+#     apk:
+#       uses: electronator/house-standard/.github/workflows/android-build.yml@main
+#       with:
+#         app-dir: android
+#
+# Every step below that is not obvious carries the reason it exists. The reasons come from
+# bookverse's own pipeline, which is the only one in this estate that has ever produced an
+# installable file: the runner is a single box with a root-owned SDK, a shared /tmp and a
+# memory ceiling, and each of those has already failed a build once.
+name: Android build (shared)
+
+on:
+  workflow_call:
+    inputs:
+      app-dir:
+        description: >-
+          Path from the repository root to the Gradle project that builds the Android app
+          (the directory holding settings.gradle or settings.gradle.kts).
+        required: true
+        type: string
+      module:
+        description: Gradle module that produces the APK.
+        required: false
+        type: string
+        default: app
+      java-version:
+        description: JDK for the Gradle build.
+        required: false
+        type: string
+        default: "17"
+      gradle-version:
+        description: Gradle version used when the project has no wrapper of its own.
+        required: false
+        type: string
+        default: "9.7.1"
+      gradle-args:
+        description: >-
+          Extra flags for every Gradle invocation, for example
+          -PAPI_BASE=https://example.com. Split on spaces.
+        required: false
+        type: string
+        default: ""
+      run-unit-tests:
+        description: >-
+          Also run the module's debug unit tests. Off by default because a module with no
+          tests passes them: a green tick over an empty source set proves nothing.
+        required: false
+        type: boolean
+        default: false
+      build-release-aab:
+        description: >-
+          Also build an unsigned release AAB. Off by default: it needs no keystore, but a
+          signed build is a separate decision, and release minification is the step that
+          has run this box out of memory before.
+        required: false
+        type: boolean
+        default: false
+      job-timeout-minutes:
+        description: Wall-clock ceiling for each job.
+        required: false
+        type: number
+        default: 45
+
+env:
+  # The SDK on this runner lives at /opt/android-sdk. The runner's environment does not
+  # export ANDROID_HOME, and a job that falls back to the hosted-image path dies there.
+  ANDROID_HOME: /opt/android-sdk
+  ANDROID_SDK_ROOT: /opt/android-sdk
+
+jobs:
+  debug-apk:
+    name: Debug APK
+    # Self-hosted, on our own server: the only runner in this estate that has ever picked
+    # up a job. Hosted runners are stopped by the account's spending limit, not by us.
+    runs-on: [self-hosted, Linux, X64, server-ci]
+    timeout-minutes: ${{ inputs.job-timeout-minutes }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the project is where the caller said it is
+        # A wrong app-dir must fail here, with a message, rather than as a confusing
+        # "no such directory" from a later step or, worse, a build that finds nothing to do.
+        run: |
+          set -eu
+          APP_DIR="${{ inputs.app-dir }}"
+          if [ ! -d "$APP_DIR" ]; then
+            echo "::error::app-dir '$APP_DIR' does not exist in $GITHUB_REPOSITORY at $GITHUB_SHA."
+            exit 1
+          fi
+          if [ ! -f "$APP_DIR/settings.gradle" ] && [ ! -f "$APP_DIR/settings.gradle.kts" ]; then
+            echo "::error::app-dir '$APP_DIR' has no settings.gradle or settings.gradle.kts, so it is not the Gradle project root."
+            ls -la "$APP_DIR"
+            exit 1
+          fi
+          echo "project root: $APP_DIR"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java-version }}
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ inputs.gradle-version }}
+
+      - name: Ensure a writable Android SDK with the platform the build targets
+        # /opt/android-sdk is owned by root. A build that needs to install a platform into
+        # it dies with "Failed to read or create install properties file", and a compileSdk
+        # that sdkmanager does not publish as a download cannot be installed at all. So:
+        # use the system SDK when it is writable, otherwise keep a copy in $HOME and take
+        # the platforms from the system SDK.
+        run: |
+          set -eu
+          SYSTEM_SDK="/opt/android-sdk"
+          RUNNER_SDK="$HOME/android-sdk"
+          if [ -w "$SYSTEM_SDK" ]; then
+            echo "SDK: $SYSTEM_SDK (writable)"
+            echo "ANDROID_HOME=$SYSTEM_SDK" >> "$GITHUB_ENV"
+            echo "ANDROID_SDK_ROOT=$SYSTEM_SDK" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "System SDK $SYSTEM_SDK is not writable by $(id -un); using $RUNNER_SDK."
+          mkdir -p "$RUNNER_SDK/platforms" "$RUNNER_SDK/cmdline-tools"
+          if [ -d "$SYSTEM_SDK/cmdline-tools/latest" ] && [ ! -d "$RUNNER_SDK/cmdline-tools/latest" ]; then
+            cp -a "$SYSTEM_SDK/cmdline-tools/latest" "$RUNNER_SDK/cmdline-tools/latest"
+          fi
+          for p in "$SYSTEM_SDK"/platforms/*; do
+            [ -d "$p" ] || continue
+            [ -d "$RUNNER_SDK/platforms/$(basename "$p")" ] && continue
+            cp -a "$p" "$RUNNER_SDK/platforms/"
+          done
+          SDKMANAGER="$RUNNER_SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes 2>/dev/null | "$SDKMANAGER" --sdk_root="$RUNNER_SDK" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$RUNNER_SDK" "platform-tools" "build-tools;36.0.0" || true
+          else
+            echo "::warning::No sdkmanager under $RUNNER_SDK; continuing with the platforms copied from $SYSTEM_SDK."
+          fi
+          echo "ANDROID_HOME=$RUNNER_SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$RUNNER_SDK" >> "$GITHUB_ENV"
+          echo "platforms:"; ls -1 "$RUNNER_SDK/platforms" || true
+
+      - name: Give the build a private temp directory
+        # /tmp on this box is shared with the live site and is cleaned by other processes:
+        # a build once died on dozens of temp files it had just created. The build gets its
+        # own temp root under the runner's workspace instead.
+        run: |
+          set -eu
+          TMPROOT="${{ runner.temp }}/android-build-tmp"
+          rm -rf "$TMPROOT"
+          mkdir -p "$TMPROOT"
+          echo "TMPDIR=$TMPROOT" >> "$GITHUB_ENV"
+          echo "GRADLE_OPTS=-Djava.io.tmpdir=$TMPROOT" >> "$GITHUB_ENV"
+          echo "build temp root: $TMPROOT"
+          df -h "$TMPROOT" || true
+          free -m || true
+
+      - name: Name this build's artifact
+        # The artifact says which repository and which commit it came from, so a file
+        # downloaded months later can be traced without asking anyone.
+        id: name
+        run: |
+          set -eu
+          SLUG="${GITHUB_REPOSITORY//\//-}"
+          echo "debug=${SLUG}-${GITHUB_SHA}-debug-apk" >> "$GITHUB_OUTPUT"
+          echo "artifact name: ${SLUG}-${GITHUB_SHA}-debug-apk" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the debug APK
+        working-directory: ${{ inputs.app-dir }}
+        env:
+          EXTRA_ARGS: ${{ inputs.gradle-args }}
+        run: |
+          set -eu
+          GRADLE=gradle
+          if [ -x ./gradlew ]; then GRADLE=./gradlew; fi
+          TASKS=":${{ inputs.module }}:assembleDebug"
+          if [ "${{ inputs.run-unit-tests }}" = "true" ]; then
+            TASKS="$TASKS :${{ inputs.module }}:testDebugUnitTest"
+          fi
+          echo "gradle: $GRADLE"
+          echo "tasks: $TASKS"
+          # --no-daemon, one worker and an in-process Kotlin compiler keep the build inside
+          # one JVM: this box killed the daemon from outside when a second one was alive.
+          # shellcheck disable=SC2086
+          $GRADLE --no-daemon --stacktrace --max-workers=1 \
+            "-Djava.io.tmpdir=${TMPDIR}" \
+            "-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" \
+            "-Pkotlin.compiler.execution.strategy=in-process" \
+            $TASKS $EXTRA_ARGS
+
+      - name: Prove an installable APK exists
+        # The build's exit code is not the claim; the file is. A step that reports success
+        # over an empty output directory is the dead check this workflow exists to replace.
+        working-directory: ${{ inputs.app-dir }}
+        run: |
+          set -eu
+          APKDIR="${{ inputs.module }}/build/outputs/apk/debug"
+          if [ ! -d "$APKDIR" ]; then
+            echo "::error::No debug APK directory at $APKDIR after a successful build."
+            exit 1
+          fi
+          COUNT=$(find "$APKDIR" -maxdepth 1 -name '*.apk' -size +100k | wc -l)
+          if [ "$COUNT" -eq 0 ]; then
+            echo "::error::No APK over 100 KB in $APKDIR: the build reported success without producing an installable file."
+            ls -la "$APKDIR" || true
+            exit 1
+          fi
+          ls -l "$APKDIR"/*.apk
+          {
+            echo "### Debug APK"
+            echo '```'
+            sha256sum "$APKDIR"/*.apk
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.debug }}
+          path: ${{ inputs.app-dir }}/${{ inputs.module }}/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  release-aab:
+    name: Unsigned release AAB
+    if: ${{ inputs.build-release-aab }}
+    needs: debug-apk
+    runs-on: [self-hosted, Linux, X64, server-ci]
+    timeout-minutes: ${{ inputs.job-timeout-minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java-version }}
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ inputs.gradle-version }}
+      - name: Give the build a private temp directory
+        run: |
+          set -eu
+          TMPROOT="${{ runner.temp }}/android-release-tmp"
+          rm -rf "$TMPROOT"
+          mkdir -p "$TMPROOT"
+          echo "TMPDIR=$TMPROOT" >> "$GITHUB_ENV"
+          echo "GRADLE_OPTS=-Djava.io.tmpdir=$TMPROOT" >> "$GITHUB_ENV"
+          free -m || true
+      - name: Build the release AAB
+        # No keystore is involved: this is the unsigned bundle, which is what a store
+        # upload needs to be signed later. Release minification has been killed for memory
+        # on this box before, so this job is opt-in per repository.
+        working-directory: ${{ inputs.app-dir }}
+        env:
+          EXTRA_ARGS: ${{ inputs.gradle-args }}
+        run: |
+          set -eu
+          GRADLE=gradle
+          if [ -x ./gradlew ]; then GRADLE=./gradlew; fi
+          # shellcheck disable=SC2086
+          $GRADLE --no-daemon --stacktrace --max-workers=1 \
+            "-Djava.io.tmpdir=${TMPDIR}" \
+            "-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" \
+            "-Pkotlin.compiler.execution.strategy=in-process" \
+            ":${{ inputs.module }}:bundleRelease" $EXTRA_ARGS
+      - name: Prove an AAB exists
+        working-directory: ${{ inputs.app-dir }}
+        run: |
+          set -eu
+          AABDIR="${{ inputs.module }}/build/outputs/bundle/release"
+          COUNT=$(find "$AABDIR" -maxdepth 1 -name '*.aab' -size +100k 2>/dev/null | wc -l)
+          if [ "$COUNT" -eq 0 ]; then
+            echo "::error::No AAB over 100 KB in $AABDIR: the release build reported success without producing a bundle."
+            exit 1
+          fi
+          ls -l "$AABDIR"/*.aab
+          sha256sum "$AABDIR"/*.aab >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.repository }}-${{ github.sha }}-release-aab
+          path: ${{ inputs.app-dir }}/${{ inputs.module }}/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 30
