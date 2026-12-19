@@ -115,6 +115,26 @@ jobs:
           # job on this runner to read. The build never pushes, so it gets no credentials.
           persist-credentials: false
 
+      - name: Refuse a tracked local.properties that points off this machine
+        # local.properties is machine-local and normally gitignored. When one is committed
+        # with a sdk.dir from the machine that built it, AGP reads it before it looks at
+        # ANDROID_HOME, and the build dies at configuration with an SDK-location error that
+        # reads as this workflow's fault. Fail here, with a sentence, instead.
+        run: |
+          set -eu
+          FOUND=""
+          for f in "local.properties" "${{ inputs.app-dir }}/local.properties"; do
+            [ -f "$f" ] || continue
+            SDK_DIR=$(sed -n 's/^[[:space:]]*sdk\.dir[[:space:]]*=[[:space:]]*//p' "$f" | tail -1)
+            [ -n "$SDK_DIR" ] || continue
+            if [ ! -d "$SDK_DIR" ]; then
+              echo "::error::$GITHUB_REPOSITORY tracks $f with sdk.dir=$SDK_DIR, which does not exist on this runner. local.properties is machine-local: remove it from the repository and add it to .gitignore."
+              exit 1
+            fi
+            FOUND="$f -> $SDK_DIR"
+          done
+          echo "local.properties: ${FOUND:-none, or no sdk.dir}"
+
       - name: Check the project is where the caller said it is
         # A wrong app-dir must fail here, with a message, rather than as a confusing
         # "no such directory" from a later step or, worse, a build that finds nothing to do.
