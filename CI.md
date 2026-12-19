@@ -52,6 +52,23 @@ Four rules came out of it:
   minutes after a correct commit, and the first reading said the rule was missing when it was
   not; the commit was read a second time at its own sha and the rule was there.
 
+## The emulator is part of the toolchain, and it is not pinned
+
+The Android emulator on the build box is **37.3.10, build 16970787**. Nothing in these repositories
+pins it: it arrives with the SDK image and it can change in either direction without a commit here.
+A defect that only appears inside a third-party action can therefore arrive, or leave, without any
+change in this estate.
+
+One did. The emulator died half a second in with adb never seeing a device, and the cause was
+SIGPIPE: the action launched it as `sh -c "emulator ... &"`, that shell exited at once, the reader of
+the child's stdout pipe closed, and the emulator died at its next log line with exit 141. The fix
+belongs in the workflow that starts the emulator - its log goes to a file - and not in an older
+emulator version, because regressing every project's SDK to suit one action's shape is the wrong
+trade.
+
+Record the version next to the finding whenever a defect turns out to live in the toolchain rather
+than in the code.
+
 ## When a step's log is truncated
 
 A step that prints a lot is cut off in the web view - "This step has been truncated due to its
