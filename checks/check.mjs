@@ -148,6 +148,23 @@ function measure(cfg) {
     const tallest = Math.max(...kids.map((k) => k.getBoundingClientRect().height));
     if (tallest > 0 && inner > tallest * 1.5 + 8) add("header-rows", h, `the bar is ${Math.round(inner)}px tall around a ${Math.round(tallest)}px tallest child, so it wrapped`, "");
   }
+  // 12. the screen says its own name.
+  // A phone has no room for a title bar, so the name of the screen is the first thing that goes - and then the
+  // drawer is closed, the document title is invisible, and every screen opens on content with no name. The check
+  // compares what the page declares to be the current destination (aria-current="page") with a visible heading, so
+  // a screen cannot carry two names, or none. A page that declares no current destination is not judged: it is not
+  // a screen in a navigation, and that is the case for a fixture or a printed page.
+  {
+    const cur = [...document.querySelectorAll('[aria-current="page"]')].filter(visible)[0];
+    if (cur) {
+      const want = (cur.textContent || "").replace(/\s+/g, " ").trim();
+      const heads = [...document.querySelectorAll('main h1,main h2,main h3,main h4,main h5,main h6,main [role="heading"],[role="main"] h1')].filter(visible);
+      const first = heads[0];
+      const got = first ? (first.textContent || "").replace(/\s+/g, " ").trim() : "";
+      if (!first) add("screen-name", cur, `the screen declares itself "${want}" in the navigation and carries no visible heading`, want);
+      else if (got !== want) add("screen-name", first, `the heading says "${got}" and the navigation calls the same screen "${want}"`, got);
+    }
+  }
   // 11. horizontal overflow at the narrow width.
   // scrollWidth alone misses a child that sticks out of a clipping ancestor, so the widest
   // in-flow elements are measured too. Fixed elements are excluded: a closed drawer parked
