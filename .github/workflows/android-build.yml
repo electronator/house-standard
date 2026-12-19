@@ -220,7 +220,10 @@ jobs:
           if [ -z "$NEED" ]; then
             echo "compileSdk not readable from the Gradle files; keeping a per-runner copy rather than guessing."
             COPY=1
-          elif ! ls -d "$SYSTEM_SDK/platforms/android-$NEED" "$SYSTEM_SDK/platforms/android-$NEED".* >/dev/null 2>&1; then
+          elif ! { [ -d "$SYSTEM_SDK/platforms/android-$NEED" ] || ls -d "$SYSTEM_SDK/platforms/android-$NEED".* >/dev/null 2>&1; }; then
+            # ls over a literal unmatched glob exits non-zero even when the other argument
+            # exists, so the directory test must short-circuit first or this branch fires for
+            # every project and the alarm is worthless. It did exactly that on its first run.
             # Not a fallback: the shared SDK is behind. This annotation is the alarm, so that
             # the first project needing a platform the shared SDK lacks says so by name in a
             # log somebody reads, instead of the rule decaying until nobody audits it.
