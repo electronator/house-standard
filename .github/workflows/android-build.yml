@@ -58,6 +58,14 @@ on:
         required: false
         type: string
         default: ""
+      extra-gradle-tasks:
+        description: >-
+          Gradle tasks to run in the same invocation as the APK build, for a repository whose
+          tests live in a module that does not produce an APK. For example
+          :core:testDebugUnitTest. Split on spaces.
+        required: false
+        type: string
+        default: ""
       run-unit-tests:
         description: >-
           Also run the module's debug unit tests. Off by default because a module with no
@@ -341,6 +349,13 @@ jobs:
           TASKS=":${{ inputs.module }}:assembleDebug"
           if [ "${{ inputs.run-unit-tests }}" = "true" ]; then
             TASKS="$TASKS :${{ inputs.module }}:testDebugUnitTest"
+          fi
+          # A module that does not produce an APK cannot be built by naming it as the module, so
+          # its tests arrive here instead: sekka's :core is a library and its unit tests are the
+          # only thing checking the money and fare logic. One invocation, so a failing test fails
+          # the same build that produced the APK.
+          if [ -n "${{ inputs.extra-gradle-tasks }}" ]; then
+            TASKS="$TASKS ${{ inputs.extra-gradle-tasks }}"
           fi
           echo "gradle: $GRADLE"
           echo "tasks: $TASKS"
