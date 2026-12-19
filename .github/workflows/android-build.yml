@@ -152,6 +152,17 @@ jobs:
           fi
           echo "project root: $APP_DIR"
 
+      - name: Give setup-java a writable HOME
+        # setup-java writes a Maven toolchains file into $HOME/.m2. On the hardened runner
+        # instances $HOME is /opt/actions-runner, which is mounted read-only, and the step
+        # dies with "EROFS: read-only file system, open .../toolchains.xml" before anything
+        # is built. Pointing HOME at a directory the job owns makes the definition work on
+        # both the read-only and the writable runner without changing either machine.
+        run: |
+          set -eu
+          mkdir -p "${{ runner.temp }}/home/.m2"
+          echo "HOME=${{ runner.temp }}/home" >> "$GITHUB_ENV"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -295,6 +306,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Give setup-java a writable HOME
+        run: |
+          set -eu
+          mkdir -p "${{ runner.temp }}/home/.m2"
+          echo "HOME=${{ runner.temp }}/home" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
