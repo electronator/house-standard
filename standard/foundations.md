@@ -131,6 +131,11 @@ none on resting elements, `3` on floating layers.
 - Touch target **44×44** minimum, including the drawer button, icon buttons and row actions.
 - Sidebar `260px`, `240px` below `1100px`; drawer max `320px`; content max `1200px`.
 - Breakpoints `390 / 768 / 1024 / 1440`.
+- **A text region never ends mid-line.** The scroll area stops at a line boundary, or the text
+  continues under the bar behind a fade; it does not clip a line through its glyphs. If the
+  region ends early, the space it left is a bug, not a margin.
+  *From:* the reader app, whose reading area clipped the last line at y=698 behind a 33px grey
+  scrim and then left 81px of white above the toolbar — the space was there, the line was lost.
 - A screen that is not the app shell — sign-in, error, print, a public share page — must reset
   the shell's placement on its own `header`, `main` and `footer` (`grid-area: auto`, `margin: 0`).
   The shell puts them in named grid areas; without the reset they land wherever the empty areas

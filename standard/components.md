@@ -76,6 +76,22 @@ whose primary navigation is a row (`nav-horizontal`).
   row alone tells a returning reader nothing on a screen they have not scrolled.
 - Drawer behaviour: scrim, close control, Escape, focus moves in and returns to the button.
   Closed, it is not in the accessibility tree; its items stay in the DOM.
+- **On a phone the drawer is a vertical sheet** from the same edge, opened by one 44×44 control,
+  rows 44px, closed by a tap outside it. A bottom bar may carry actions — previous, next,
+  bookmark — and never destinations. The line is not the width of the bar; it is what sits in
+  it: actions are a row, destinations are a menu.
+  *From:* the reader app, whose 50px bottom bar held previous/next, a bookmark and a download
+  beside «contents» and «settings» — two destinations in a row of six.
+
+## Splash
+
+- The splash carries the product name at 24px or more and nothing else: no tagline, no spinner,
+  no version. It exists to answer "what is this" for the one second before anything else can.
+  A mark alone answers it only if the mark is the name.
+- Background and mark come from the palette. A splash in a colour that appears nowhere else is
+  a second brand.
+  *From:* a reader app whose splash was a 58×88 tan glyph on a lilac-white ground, with no word
+  on the screen at all.
 
 ## Badge and pill
 
