@@ -54,6 +54,14 @@ a rule without its reason gets dropped by the next person.
   screen.
 - Numbers, code and identifiers are isolated (`unicode-bidi: isolate`) so they cannot reorder
   the sentence around them.
+- **A mark that does not mean direction is drawn with physical borders**, not logical ones. A
+  tick built from `border-inline-start` + `border-bottom` and rotated is a tick in English and a
+  right-pointing chevron in Arabic, because the logical edge flips underneath it. If the mark
+  genuinely means direction — back, next, an arrow — it must mirror; if it means "done" or
+  "included", it must not.
+  *From:* the sign-in door, where the same three proof lines carried a check in English and a
+  chevron pointing right in Arabic — in a language whose forward is left. The check reported
+  zero findings; it was found by looking at the two frames side by side.
 
 ## Type
 
