@@ -137,7 +137,18 @@ function measure(cfg) {
     if (items >= 3 && r.width > r.height * 3) add("nav-horizontal", nav, `navigation is a row, not a sidebar (${Math.round(r.width)}x${Math.round(r.height)}, ${items} items)`, "");
     else if (nav.closest("header")) add("nav-horizontal", nav, "navigation sits inside the top bar; the bar holds the name, the account and search only", "");
   }
-  // 10. horizontal overflow at the narrow width.
+  // 10. the top bar is one row. A bar that wraps is a bar nobody designed for its width:
+  // the height tells you, because the tallest child cannot be taller than one row.
+  for (const h of [...document.querySelectorAll('header,[role="banner"]')].filter(visible)) {
+    const kids = [...h.children].filter(visible);
+    if (!kids.length) continue;
+    const cs = getComputedStyle(h);
+    const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const inner = h.getBoundingClientRect().height - pad;
+    const tallest = Math.max(...kids.map((k) => k.getBoundingClientRect().height));
+    if (tallest > 0 && inner > tallest * 1.5 + 8) add("header-rows", h, `the bar is ${Math.round(inner)}px tall around a ${Math.round(tallest)}px tallest child, so it wrapped`, "");
+  }
+  // 11. horizontal overflow at the narrow width.
   // scrollWidth alone misses a child that sticks out of a clipping ancestor, so the widest
   // in-flow elements are measured too. Fixed elements are excluded: a closed drawer parked
   // off-canvas is hidden on purpose and takes no space in the page.
@@ -185,7 +196,7 @@ async function run(target, width) {
 
 if (has("selftest")) {
   const bad = resolve(HERE, "fixtures/bad.html"), good = resolve(HERE, "fixtures/good.html");
-  const want = ["digit-set", "currency", "type-scale", "space-scale", "palette", "inline-style", "overflow-390", "zero-piastre", "arabic-floor", "nav-horizontal"];
+  const want = ["digit-set", "currency", "type-scale", "space-scale", "palette", "inline-style", "overflow-390", "zero-piastre", "arabic-floor", "nav-horizontal", "header-rows"];
   const b = await run({ url: "file://" + bad }, 390);
   const g = await run({ url: "file://" + good }, 390);
   const got = new Set((b.findings || []).map((f) => f.rule));
