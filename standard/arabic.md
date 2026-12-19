@@ -88,3 +88,20 @@ a rule without its reason gets dropped by the next person.
 - An error names what failed and what to do. The technical cause goes to the log.
 - A permission note is not a paragraph. If a screen needs three sentences to explain a
   checkbox, the checkbox is the wrong control.
+
+## Language
+
+- A product whose content has a language opens in that language, not in the device's. The
+  content's language is the product's language; the phone's locale is a setting the reader may
+  have chosen for an unrelated reason.
+- `system` and the other language are explicit choices in settings, and the chosen language wins
+  over the device on every screen, including the ones the platform draws for you.
+- A screen that follows the device while the content is in one language ships a half-translated
+  interface to everyone whose phone is not in that language, and the reader cannot tell whether
+  the product is unfinished or translated.
+- *From:* the Ebook Publisher reader defaulted to the device locale. Its resources were complete
+  in both languages — 114 keys on each side, none missing, no English literal in a layout — and it
+  still showed an English interface over Arabic content on an English phone. The missing
+  translation was never the defect; the default was. A captured frame suggested missing strings,
+  and the APK's own resource table showed the frame was the phone's locale. Measure the build, not
+  the picture.
