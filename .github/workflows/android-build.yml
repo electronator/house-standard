@@ -263,6 +263,26 @@ jobs:
             echo "- shared SDK behind: $GITHUB_REPOSITORY needs platforms;android-$NEED; /opt/android-sdk carries ${AVAILABLE:-nothing readable}" >> "$GITHUB_STEP_SUMMARY"
             COPY=1
           fi
+          # Build-tools: the other prerequisite a build needs from the SDK. AGP installs a missing
+          # build-tools into the SDK it was given, and the shared SDK is root-owned read-only, so
+          # a missing one fails as "The SDK directory is not writable (/opt/android-sdk)" - an
+          # error that names the SDK instead of the package that is missing. qalam-notes lost a
+          # run to exactly that on 2026-12-19. AGP's default build-tools tracks the compileSdk
+          # unless the project declares buildToolsVersion, so that is what this checks; it is a
+          # derivation, not a fact read from AGP, and it is why a miss here takes the copy path
+          # rather than failing: in the copy, the install can succeed.
+          BT=""
+          for f in "$APP_DIR/app/build.gradle.kts" "$APP_DIR/app/build.gradle"; do
+            [ -f "$f" ] || continue
+            BT=$(sed -n 's/.*buildToolsVersion[[:space:]]*[=:( ]*["'"'"']\{0,1\}\([0-9][0-9.]*\).*/\1/p' "$f" | head -1)
+            [ -n "$BT" ] && break
+          done
+          if [ -z "$BT" ] && [ -n "$NEED" ]; then BT="${NEED%%.*}.0.0"; fi
+          if [ -n "$BT" ] && [ ! -d "$SYSTEM_SDK/build-tools/$BT" ]; then
+            echo "::warning::The shared SDK at $SYSTEM_SDK has no build-tools/$BT, which AGP needs for compileSdk ${NEED:-?} unless the project declares buildToolsVersion. The SDK carries: $(ls -1 "$SYSTEM_SDK/build-tools" 2>/dev/null | paste -sd' ' -). Installing a missing build-tools into that SDK fails with 'The SDK directory is not writable', which names the SDK and not the package, so this build takes a per-runner copy where the install can succeed. Put the shared SDK back in step with: sdkmanager --sdk_root=$SYSTEM_SDK \"build-tools;$BT\""
+            echo "- shared SDK behind: $GITHUB_REPOSITORY needs build-tools;$BT; /opt/android-sdk carries $(ls -1 "$SYSTEM_SDK/build-tools" 2>/dev/null | paste -sd' ' -)" >> "$GITHUB_STEP_SUMMARY"
+            COPY=1
+          fi
           # Unconditional diagnostic. Every run prints what it actually resolved, so the
           # in-place-or-copied question is answered by a log line rather than by a report.
           # The previous version printed this only inside the branch it had chosen, which is
@@ -271,6 +291,7 @@ jobs:
           echo "diagnostic: system SDK platforms: $(ls -1 "$SYSTEM_SDK/platforms" 2>/dev/null | paste -sd' ' -)"
           if [ -n "$NEED" ]; then
             echo "diagnostic: compileSdk wanted=$NEED; platform directory matched: ${PLATFORM:-none}"
+            echo "diagnostic: build-tools wanted=${BT:-unknown}; in system SDK: $([ -n "$BT" ] && { [ -d "$SYSTEM_SDK/build-tools/$BT" ] && echo yes || echo no; } || echo unknown)"
           else
             echo "diagnostic: compileSdk unreadable from the Gradle files"
           fi
