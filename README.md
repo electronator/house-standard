@@ -194,3 +194,25 @@ Where you cannot set a direction at all (a string from an API rendered into an e
 The check (`bidi-punctuation`) walks the characters of each mostly-Latin element whose computed direction is
 `rtl`, groups them into rendered lines, and reads the first character of the last line. Fixtures:
 `bidi-punctuation-bad.html` fails on three of its six paragraphs, `bidi-punctuation-ok.html` passes.
+
+## Auditing a build: the artifact comes first
+
+An audit of a build whose source nobody can find cannot be checked, reproduced or fixed. So the first lines of any
+report on a shipped artifact are its identity, not its findings:
+
+| | |
+|---|---|
+| file | `Nashr_Reader_v1.2-e5f45163.apk` |
+| sha256 | `6b0cc3dd73de7cf909a965869d992ed7c98c06db2330e4b77bdbca0ca9283b12` |
+| package | `com.nashr.reader` (resources say `com.nashr.reader.sample`) |
+| builder | Android Gradle Plugin 8.7.3 |
+| content pack | `assets/nashr/config.json` - `app_uid: demo-app`, `issued_at: 2026-12-07` |
+| where it came from | attached by the coordinator, 08:27:58 |
+| what it does not establish | any repository. No source tree for this build was in hand. |
+
+Two lines of that table settled, in fifteen minutes, a question that had cost an hour: the APK in hand and the
+screen in the frames were the same build, and the tree the team was reading was an older UI. Without them the
+argument would have been about whose memory of the file was right.
+
+The same rule applies to a web build: the deployed commit sha, the URL, and the time of capture. A frame with no
+artifact behind it is an anecdote.
