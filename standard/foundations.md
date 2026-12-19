@@ -103,6 +103,12 @@ joins.
 4px base: `4 8 12 16 20 24 32 40 56`. Every margin, padding and gap is one of these. A `7px`
 or an `18px` is not a small difference; it is a screen that was never measured.
 
+Centring with `margin: auto` invents a value. A 1200px frame on a 1440px viewport centred that
+way is 120px of air on each side, and at 768px it was 96px; neither number is on the scale, and
+neither was chosen by anyone. Centre with the layout instead — `justify-items` or
+`justify-content` on the grid, or `place-items` — so the space between the frame and the content
+is a consequence of the frame, not a leftover the browser computed.
+
 ## Shape
 
 Radius `8` (chips, small controls), `12` (cards, inputs, buttons), `16` (sheets, modals),
@@ -125,6 +131,11 @@ none on resting elements, `3` on floating layers.
 - Touch target **44×44** minimum, including the drawer button, icon buttons and row actions.
 - Sidebar `260px`, `240px` below `1100px`; drawer max `320px`; content max `1200px`.
 - Breakpoints `390 / 768 / 1024 / 1440`.
+- A screen that is not the app shell — sign-in, error, print, a public share page — must reset
+  the shell's placement on its own `header`, `main` and `footer` (`grid-area: auto`, `margin: 0`).
+  The shell puts them in named grid areas; without the reset they land wherever the empty areas
+  of the page's own grid happen to be, and the bar ends up at the bottom and the footer at the
+  top while the check still reports a clean screen.
 
 ## Icons
 
