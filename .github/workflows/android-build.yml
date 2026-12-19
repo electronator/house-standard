@@ -13,6 +13,18 @@
 # bookverse's own pipeline, which is the only one in this estate that has ever produced an
 # installable file: the runner is a single box with a root-owned SDK, a shared /tmp and a
 # memory ceiling, and each of those has already failed a build once.
+#
+# Trust boundary, which is why the caller pins a commit and why the triggers are narrow:
+# a self-hosted runner executes whatever the calling workflow tells it to, on the machine
+# that serves the live products. This workflow therefore assumes the caller is a private
+# repository whose runner is registered to it alone. Two rules follow, and they are rules
+# about the caller, not about this file:
+#   - Never put a public repository's job behind this workflow. If bookverse is ever made
+#     public, remove its pull_request trigger first: on a private repository that trigger is
+#     reachable only by people who already have write access, and on a public one it is
+#     reachable by anyone.
+#   - Pin the reference to this file at a full commit SHA. A branch would let a change to
+#     this public repository silently change what executes on that server; a tag can move.
 name: Android build (shared)
 
 on:
@@ -67,6 +79,11 @@ on:
         type: number
         default: 45
 
+permissions:
+  # A build reads the repository and uploads an artifact; the artifact upload uses the
+  # run's own runtime token, not this one. Nothing here needs write access to anything.
+  contents: read
+
 env:
   # The SDK on this runner lives at /opt/android-sdk. The runner's environment does not
   # export ANDROID_HOME, and a job that falls back to the hosted-image path dies there.
@@ -81,7 +98,22 @@ jobs:
     runs-on: [self-hosted, Linux, X64, server-ci]
     timeout-minutes: ${{ inputs.job-timeout-minutes }}
     steps:
+      - name: Start from an empty workspace
+        # The workspace outlives the job on a self-hosted runner, and the next job on this
+        # box may belong to a different repository. The clean is at the START because a job
+        # that fails never reaches a cleanup step at the end, and a stale workspace left by
+        # a failed run is exactly the state a later build must not read.
+        run: |
+          set -eu
+          echo "workspace: $GITHUB_WORKSPACE"
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+          ls -la "$GITHUB_WORKSPACE"
+
       - uses: actions/checkout@v4
+        with:
+          # checkout writes the job token into .git/config and leaves it there for the next
+          # job on this runner to read. The build never pushes, so it gets no credentials.
+          persist-credentials: false
 
       - name: Check the project is where the caller said it is
         # A wrong app-dir must fail here, with a message, rather than as a confusing
@@ -234,7 +266,15 @@ jobs:
     runs-on: [self-hosted, Linux, X64, server-ci]
     timeout-minutes: ${{ inputs.job-timeout-minutes }}
     steps:
+      - name: Start from an empty workspace
+        run: |
+          set -eu
+          echo "workspace: $GITHUB_WORKSPACE"
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+          ls -la "$GITHUB_WORKSPACE"
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
