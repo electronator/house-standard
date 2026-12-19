@@ -148,6 +148,45 @@ function measure(cfg) {
     const tallest = Math.max(...kids.map((k) => k.getBoundingClientRect().height));
     if (tallest > 0 && inner > tallest * 1.5 + 8) add("header-rows", h, `the bar is ${Math.round(inner)}px tall around a ${Math.round(tallest)}px tallest child, so it wrapped`, "");
   }
+  // 13. the header title is one line, and it is at the start.
+  // A title that wraps is not a title: on a real screen «المصحف» broke after «المصح» and the «ف» fell to a second
+  // line that the bar's own height cut off, while the six actions beside it were all fully drawn. The bar had room
+  // for six actions and not for the name of the app. Both halves are measured here, at the narrowest widths a
+  // product supports (320 and 390): the title's box must be at the inline-start edge, and its rendered text must
+  // fit on one line without clipping.
+  for (const h of [...document.querySelectorAll('header,[role="banner"],.appbar,.toolbar,.topbar')].filter(visible)) {
+    const kids = [...h.children].filter(visible);
+    if (!kids.length) continue;
+    const cs = getComputedStyle(h);
+    const startEdge = cs.direction === "rtl" ? h.getBoundingClientRect().right : h.getBoundingClientRect().left;
+    // the title is the heading if the bar has one, otherwise the first child that is a short piece of text of its
+    // own - not a wrapper around the navigation, whose text runs over four lines and would be called a wrapped title.
+    const own = (k) => (k.textContent || "").trim();
+    const isLeafish = (k) => ![...k.children].some((c) => own(c).length > 0);
+    const title = h.querySelector("h1,h2,h3,h4,h5,h6") ||
+      kids.find((k) => own(k).length > 0 && own(k).length <= 40 && isLeafish(k) && !k.matches("button,a,select,input"));
+    if (!title) continue;
+    const tr = title.getBoundingClientRect();
+    const near = cs.direction === "rtl" ? Math.abs(startEdge - tr.right) : Math.abs(tr.left - startEdge);
+    // One control may stand before the title: the menu button belongs at the start in every app that has one. What
+    // must not happen is the title queueing behind a row of actions - in the Quran reader six of them sat between
+    // the start edge and the name of the app, which is how a reader reaches the title last.
+    const ctrls = kids.filter((k) => k.matches("button,a,select,input,[role=button]"));
+    const before = ctrls.filter((k) => (k.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).length;
+    if (before > 1) add("header-title-start", title, `${before} controls stand between the start edge and the title`, (title.textContent || "").trim().slice(0, 40));
+    else if (before === 0 && near > 16) add("header-title-start", title, `the title sits ${Math.round(near)}px from the start edge of the bar`, (title.textContent || "").trim().slice(0, 40));
+    // lines are counted from the text's own boxes, not from the element's height: a title with 12px of padding is
+    // 53px tall on one line, and measuring the box would call every padded title wrapped.
+    const rg = document.createRange(); rg.selectNodeContents(title);
+    const lineCount = rg.getClientRects().length;
+    if (lineCount > 1) add("header-title-wrap", title, `the title is drawn on ${lineCount} lines`, (title.textContent || "").trim().slice(0, 40));
+    if (title.scrollWidth > title.clientWidth + 1) add("header-title-clip", title, `the title needs ${title.scrollWidth}px in a ${title.clientWidth}px box`, (title.textContent || "").trim().slice(0, 40));
+    // the bar cutting its own content is the other half of the same defect: the second line was drawn and then
+    // hidden by the bar's height, so nothing looked wrong in the tree and the text was simply gone.
+    if (h.scrollHeight > h.clientHeight + 1) add("header-clip", h, `the bar is ${h.clientHeight}px tall and its content is ${h.scrollHeight}px, so it clips`, "");
+    // and the third shape of the same defect: the actions do not fit, so they push the title out of the bar.
+    if (h.scrollWidth > h.clientWidth + 1) add("header-overflow", h, `the bar is ${h.clientWidth}px wide and its content is ${h.scrollWidth}px, so the actions pushed the title out`, "");
+  }
   // 12. the screen says its own name.
   // A phone has no room for a title bar, so the name of the screen is the first thing that goes - and then the
   // drawer is closed, the document title is invisible, and every screen opens on content with no name. The check

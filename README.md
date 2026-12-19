@@ -107,3 +107,25 @@ makes the claim true.
 **Name the width.** A frame is evidence at the width it was taken and at no other. A capture at
 1440 says nothing about 390, and a capture at a viewport that was widened to fit the document
 says nothing about either.
+
+## The header: one title, one line, at the start
+
+A real screen, at a real width, in an RTL app: «المصحف» was drawn at the far left of the bar in a column too
+narrow for it, broke after «المصح», dropped the «ف» to a second line, and the bar's own height cut that line off.
+Beside it six actions - «الصلاة», «الأذكار», «تلقائي», play, search, info - were all fully drawn, running from the
+right edge leftwards. The app built, installed, launched, and listed its surahs with correct verse counts while its
+own name was illegible. Nothing in the build or the tests could see it; the frame could.
+
+The rule, measured at **320 and 390**: the header carries the screen's name, and
+
+- the title is **one line** - its text boxes are counted, not its element height, because a padded title is 53px
+  tall on one line and measuring the box calls every padded title wrapped;
+- the title is **at the start** - at most one control (the menu) may stand between the start edge and the title,
+  and it may not be clipped by its box or by the bar;
+- **if the actions do not fit, the actions go into a menu.** At 390 with a 22sp title there is room for about four
+  48dp actions; at 320 for about two. The answer is fewer visible actions or an overflow menu, never a smaller
+  title and never a wrapped one.
+
+Four findings carry it: `header-title-wrap`, `header-title-start`, `header-title-clip`, `header-overflow` (the
+actions pushing the title out of the bar) and `header-clip` (the bar cutting its own content). Fixtures:
+`checks/fixtures/header-bad.html` fails on two of them, `header-ok.html` passes.
