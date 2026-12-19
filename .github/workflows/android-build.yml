@@ -172,23 +172,52 @@ jobs:
         with:
           gradle-version: ${{ inputs.gradle-version }}
 
-      - name: Ensure a writable Android SDK with the platform the build targets
-        # /opt/android-sdk is owned by root. A build that needs to install a platform into
-        # it dies with "Failed to read or create install properties file", and a compileSdk
-        # that sdkmanager does not publish as a download cannot be installed at all. So:
-        # use the system SDK when it is writable, otherwise keep a copy in $HOME and take
-        # the platforms from the system SDK.
+      - name: Use the system SDK in place, and copy only when something is missing
+        # Measured on a real debug build (2026-12-19): the build itself wrote nothing into
+        # the SDK it was given. The only files newer than the build in the pilot's SDK were
+        # the ones the old copy step had just written. So the root-owned system SDK can be
+        # used in place, read-only, and a per-runner copy is needed only when the project
+        # asks for a platform the system SDK does not have.
+        #
+        # The old step preferred the system SDK whenever it was writable. That let a
+        # permission bit choose between isolation and a shared SDK, and the shared case won
+        # silently: every tenant on one SDK, one job's writes visible to all. A writable
+        # system SDK is now an alarm, not a preference.
         run: |
           set -eu
           SYSTEM_SDK="/opt/android-sdk"
           RUNNER_SDK="$HOME/android-sdk"
+          COPY=0
           if [ -w "$SYSTEM_SDK" ]; then
-            echo "SDK: $SYSTEM_SDK (writable)"
+            echo "::warning::$SYSTEM_SDK is writable by $(id -un). That breaks the isolation invariant: every tenant would share one SDK and one job's writes would be visible to all. This build uses a per-runner copy; the SDK should be put back to root-owned read-only."
+            COPY=1
+          fi
+          APP_DIR="${{ inputs.app-dir }}"
+          NEED=""
+          for f in "$APP_DIR/app/build.gradle.kts" "$APP_DIR/app/build.gradle" "$APP_DIR/build.gradle.kts" "$APP_DIR/build.gradle"; do
+            [ -f "$f" ] || continue
+            NEED=$(sed -n 's/.*compileSdk\(Version\)\{0,1\}[[:space:]]*[=:]\{0,1\}[[:space:]]*\([0-9][0-9]\).*/\2/p' "$f" | head -1)
+            [ -n "$NEED" ] && break
+          done
+          if [ -z "$NEED" ]; then
+            echo "compileSdk not readable from the Gradle files; keeping a per-runner copy rather than guessing."
+            COPY=1
+          elif [ ! -d "$SYSTEM_SDK/platforms/android-$NEED" ]; then
+            echo "System SDK has no platforms/android-$NEED, which this project asks for; a per-runner copy is needed."
+            COPY=1
+          fi
+          if [ "$COPY" = 0 ] && [ ! -x "$SYSTEM_SDK/platform-tools/adb" ]; then
+            echo "System SDK has no platform-tools/adb; a per-runner copy is needed."
+            COPY=1
+          fi
+          if [ "$COPY" = 0 ]; then
+            echo "SDK: $SYSTEM_SDK used in place, read-only. Nothing copied."
+            echo "platforms: $(ls -1 "$SYSTEM_SDK/platforms" | paste -sd' ' -)"
             echo "ANDROID_HOME=$SYSTEM_SDK" >> "$GITHUB_ENV"
             echo "ANDROID_SDK_ROOT=$SYSTEM_SDK" >> "$GITHUB_ENV"
             exit 0
           fi
-          echo "System SDK $SYSTEM_SDK is not writable by $(id -un); using $RUNNER_SDK."
+          echo "Per-runner SDK copy at $RUNNER_SDK."
           mkdir -p "$RUNNER_SDK/platforms" "$RUNNER_SDK/cmdline-tools"
           if [ -d "$SYSTEM_SDK/cmdline-tools/latest" ] && [ ! -d "$RUNNER_SDK/cmdline-tools/latest" ]; then
             cp -a "$SYSTEM_SDK/cmdline-tools/latest" "$RUNNER_SDK/cmdline-tools/latest"
