@@ -15,7 +15,7 @@ an unmatched glob made `ls` exit non-zero, a green that was never tried as red, 
 blocked a working step because it inspected the wrong tree, and a size problem diagnosed
 without measuring what the size was made of.
 
-Three rules came out of it:
+Four rules came out of it:
 
 - **Before a diagnostic goes in, run it on a case where it must be silent.** A diagnostic that
   fires on a normal case teaches the reader to skip it, and a reader who skips it will believe
@@ -31,9 +31,18 @@ Three rules came out of it:
   leave a reader unable to tell a passing check from an absent one. This pipeline has one of
   each from the same day: an SDK alarm that fired on every project because an unmatched glob
   made `ls` exit non-zero, so the red carried no information and still reached a report as a
-  finding, and a guard that inspected the wrong tree and blocked a step that worked. The rule
-  for both is the same one: make the check fail on purpose once, and make it pass on purpose
-  once, before anybody trusts what it says.
+  finding, and a guard in offline-book-ecosystem (37ab4e6, reverted in e3fb4e4) that read
+  `android/app/build.gradle.kts` at the repository root for the factory's `__APPLICATION_ID__`
+  and `__VERSION_CODE__` placeholders and refused when it found them. The android step it
+  guarded builds a project the factory generates into its own work directory - `test-android.sh`
+  says so on line 2 - so the guard read the template, fired before the generation it was meant
+  to guard, and blocked a step that had run green three times that day. The rule for both is
+  the same one: make the check fail on purpose once, and make it pass on purpose once, before
+  anybody trusts what it says.
+
+  The pair belongs together because both checks were right about a fact and wrong about what
+  they were checking. A guard that reads a file at a path rather than the artifact the step
+  actually builds will fire on the wrong object and look like diligence.
 
 ## Adding an app
 
