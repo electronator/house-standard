@@ -129,3 +129,17 @@ The rule, measured at **320 and 390**: the header carries the screen's name, and
 Four findings carry it: `header-title-wrap`, `header-title-start`, `header-title-clip`, `header-overflow` (the
 actions pushing the title out of the bar) and `header-clip` (the bar cutting its own content). Fixtures:
 `checks/fixtures/header-bad.html` fails on two of them, `header-ok.html` passes.
+
+## A sweep says what it did not cover
+
+A number without its coverage is a claim, not a measurement. "Zero header findings" means nothing until it says
+across what: which pages, which widths, and - the half that gets left out - which products could not be rendered at
+all. The sweep that produced the header rule read:
+
+> measured: 10 states in till-live, 2 screens in design-system, nav.html, the nashr panel at 320 and 390 - 0 header
+> findings. not measured: every Android app (no source tree, no emulator), and the repositories in the workspace
+> that are bare `.git` with no working tree.
+
+The second sentence is worth more than the first. It tells the next person where to look, it stops the report from
+implying a coverage it never had, and it is the only way a later finding on an unmeasured product reads as new work
+instead of a missed one.
