@@ -137,11 +137,18 @@ function measure(cfg) {
     if (items >= 3 && r.width > r.height * 3) add("nav-horizontal", nav, `navigation is a row, not a sidebar (${Math.round(r.width)}x${Math.round(r.height)}, ${items} items)`, "");
     else if (nav.closest("header")) add("nav-horizontal", nav, "navigation sits inside the top bar; the bar holds the name, the account and search only", "");
   }
-  // 10. horizontal overflow at the narrow width
+  // 10. horizontal overflow at the narrow width.
+  // scrollWidth alone misses a child that sticks out of a clipping ancestor, so the widest
+  // in-flow elements are measured too. Fixed elements are excluded: a closed drawer parked
+  // off-canvas is hidden on purpose and takes no space in the page.
   const de = document.documentElement;
-  if (de.scrollWidth > de.clientWidth + 1) {
-    const wide = all.filter((e) => e.getBoundingClientRect().right > de.clientWidth + 1).slice(0, 3).map((e) => path(e));
-    findings.push({ rule: "overflow-390", where: wide.join(" | ") || "html", detail: `scrollWidth ${de.scrollWidth} > ${de.clientWidth}`, value: "" });
+  const wide = all.filter((e) => {
+    if (getComputedStyle(e).position === "fixed") return false;
+    return e.getBoundingClientRect().right > de.clientWidth + 1;
+  });
+  if (de.scrollWidth > de.clientWidth + 1 || wide.length) {
+    const names = wide.slice(0, 3).map((e) => path(e));
+    findings.push({ rule: "overflow-390", where: names.join(" | ") || "html", detail: `scrollWidth ${de.scrollWidth} vs clientWidth ${de.clientWidth}, ${wide.length} element(s) past the edge`, value: "" });
   }
   return { findings, width: de.clientWidth, height: de.clientHeight };
 }
