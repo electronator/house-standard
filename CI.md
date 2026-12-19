@@ -31,9 +31,11 @@ Four rules came out of it:
   leave a reader unable to tell a passing check from an absent one. This pipeline has one of
   each from the same day: an SDK alarm that fired on every project because an unmatched glob
   made `ls` exit non-zero, so the red carried no information and still reached a report as a
-  finding, and a guard in offline-book-ecosystem (37ab4e6, reverted in e3fb4e4) that read
-  `android/app/build.gradle.kts` at the repository root for the factory's `__APPLICATION_ID__`
-  and `__VERSION_CODE__` placeholders and refused when it found them. The android step it
+  finding, and a guard added above the android preflight in `scripts/gate.py` in
+  offline-book-ecosystem (37ab4e6, reverted in e3fb4e4) that read `android/app/build.gradle.kts`
+  at the repository root for the factory's `__APPLICATION_ID__` and `__VERSION_CODE__`
+  placeholders and exited 8 with a sentence saying `android/` is the factory's template rather
+  than a buildable project, naming `factory.py` as the substituter. The android step it
   guarded builds a project the factory generates into its own work directory - `test-android.sh`
   says so on line 2 - so the guard read the template, fired before the generation it was meant
   to guard, and blocked a step that had run green three times that day. The rule for both is
@@ -43,6 +45,12 @@ Four rules came out of it:
   The pair belongs together because both checks were right about a fact and wrong about what
   they were checking. A guard that reads a file at a path rather than the artifact the step
   actually builds will fire on the wrong object and look like diligence.
+
+  The same rule applies to GitHub itself: **verify a commit against that commit's sha, never
+  against `main`.** A check that reads `main` and calls it a commit can be right about the file
+  and wrong about the tree. `raw.githubusercontent.com` served a stale copy of this file for
+  minutes after a correct commit, and the first reading said the rule was missing when it was
+  not; the commit was read a second time at its own sha and the rule was there.
 
 ## Adding an app
 
