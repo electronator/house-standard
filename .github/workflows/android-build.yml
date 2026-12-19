@@ -203,7 +203,11 @@ jobs:
             echo "compileSdk not readable from the Gradle files; keeping a per-runner copy rather than guessing."
             COPY=1
           elif ! ls -d "$SYSTEM_SDK/platforms/android-$NEED" "$SYSTEM_SDK/platforms/android-$NEED".* >/dev/null 2>&1; then
-            echo "System SDK has no platforms/android-$NEED (or android-$NEED.x), which this project asks for; a per-runner copy is needed."
+            # Not a fallback: the shared SDK is behind. This annotation is the alarm, so that
+            # the first project needing a platform the shared SDK lacks says so by name in a
+            # log somebody reads, instead of the rule decaying until nobody audits it.
+            echo "::warning::The shared SDK at $SYSTEM_SDK has no platforms/android-$NEED, which $GITHUB_REPOSITORY declares as its compileSdk. This build uses a per-runner copy so it can proceed. Put the shared SDK back in step with: sdkmanager --sdk_root=$SYSTEM_SDK \"platforms;android-$NEED\""
+            echo "- shared SDK behind: $GITHUB_REPOSITORY needs platforms;android-$NEED, which /opt/android-sdk does not carry" >> "$GITHUB_STEP_SUMMARY"
             COPY=1
           fi
           if [ "$COPY" = 0 ] && [ ! -x "$SYSTEM_SDK/platform-tools/adb" ]; then
