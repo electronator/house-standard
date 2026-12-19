@@ -143,3 +143,48 @@ all. The sweep that produced the header rule read:
 The second sentence is worth more than the first. It tells the next person where to look, it stops the report from
 implying a coverage it never had, and it is the only way a later finding on an unmeasured product reads as new work
 instead of a missed one.
+
+## English inside a right-to-left container: the full stop goes to the wrong end
+
+A real onboarding screen, 390dp, in a debug build of a legal-documents app whose direction is right:
+
+> A library of ready contracts, pleadings and
+> templates. Edit them, add your details and print in
+> **.minutes**
+
+The string is "…and print in minutes." The bidi algorithm resolves a trailing neutral character to the
+**paragraph's** direction, not the sentence's, so inside an RTL container the closing full stop is placed at the
+visual start of the last line. It is not a defect in that string: it is how the app lays out LTR text in an RTL
+layout, and it reaches every English sentence that ends in punctuation.
+
+Measured case by case at 390 (`checks/fixtures/bidi-punctuation-bad.html`):
+
+| the sentence ends with | drawn at the start of the last line? |
+|---|---|
+| a full stop | **yes** - `.minutes` |
+| a question mark | **yes** - `?file` |
+| a colon | **yes** - `:following` |
+| a colon mid-sentence | no - it stays between the two words |
+| no punctuation | no |
+| a digit then a full stop (`The total is 19.`) | no - the stop stays with the number |
+
+So the punctuation that flips is the one at the **end of the run**, and a mid-sentence colon is not the same case.
+A rule that fired on every colon would be wrong three times out of six.
+
+**The fix, by case.**
+
+1. *One English sentence inside an Arabic screen.* Put the direction on the element that holds the sentence:
+   `dir="ltr"` (web) or `android:textDirection="ltr"` / `LayoutDirection.Ltr` on that `TextView` (Android). The
+   paragraph direction becomes LTR and the full stop sits where the sentence ends. If the text's language is not
+   known at build time, `dir="auto"` / `TEXT_DIRECTION_FIRST_STRONG` is the same fix chosen by the content.
+2. *An English paragraph that wraps.* The direction has to be on the **block that wraps**, not on an inline span.
+   An inline span leaves the paragraph direction RTL, so every line is laid out by the paragraph and the last
+   line's punctuation still flips - the period then looks like a different bug because it has moved to a different
+   line.
+
+Where you cannot set a direction at all (a string from an API rendered into an existing node), isolate it:
+`\u2066` (LRI) before and `\u2069` (PDI) after, or `unicode-bidi: isolate` on the span.
+
+The check (`bidi-punctuation`) walks the characters of each mostly-Latin element whose computed direction is
+`rtl`, groups them into rendered lines, and reads the first character of the last line. Fixtures:
+`bidi-punctuation-bad.html` fails on three of its six paragraphs, `bidi-punctuation-ok.html` passes.

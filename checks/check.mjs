@@ -148,6 +148,41 @@ function measure(cfg) {
     const tallest = Math.max(...kids.map((k) => k.getBoundingClientRect().height));
     if (tallest > 0 && inner > tallest * 1.5 + 8) add("header-rows", h, `the bar is ${Math.round(inner)}px tall around a ${Math.round(tallest)}px tallest child, so it wrapped`, "");
   }
+  // 14. English inside a right-to-left container keeps its sentence-ending punctuation at the end.
+  // The bidi algorithm resolves a trailing neutral to the PARAGRAPH's direction, not the sentence's, so in an RTL
+  // container "…and print in minutes." is drawn as ".minutes" - the full stop lands at the visual start of the last
+  // line. It is not a bug in one string: it is how the app wraps LTR text in an RTL layout, and it affects every
+  // English sentence that ends in punctuation. The fix is a direction on the text, not a different string.
+  {
+    const punct = /^[.?!:,;)]/;
+    const lineOf = (el) => {
+      const r = document.createRange(), chars = [];
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = w.nextNode())) {
+        for (let i = 0; i < n.data.length; i++) {
+          r.setStart(n, i); r.setEnd(n, i + 1);
+          const rect = r.getClientRects()[0];
+          if (rect) chars.push({ ch: n.data[i], top: Math.round(rect.top), left: rect.left });
+        }
+      }
+      if (!chars.length) return null;
+      const last = Math.max(...chars.map((c) => c.top));
+      const line = chars.filter((c) => c.top === last).sort((a, b) => a.left - b.left);
+      const first = line.find((c) => c.ch.trim());
+      return first ? first.ch : null;
+    };
+    for (const el of all) {
+      const txt = (el.textContent || "").trim();
+      if (txt.length < 20) continue;
+      if ([...el.children].some((c) => (c.textContent || "").trim().length > 0)) continue;
+      const latin = (txt.match(/[A-Za-z]/g) || []).length;
+      if (latin < txt.length * 0.5) continue;
+      if (getComputedStyle(el).direction !== "rtl") continue;   // dir=ltr on the text is the fix
+      const f = lineOf(el);
+      if (f && punct.test(f)) add("bidi-punctuation", el, `the sentence's closing punctuation is drawn at the start of the last line ("${f}")`, txt.slice(0, 50));
+    }
+  }
   // 13. the header title is one line, and it is at the start.
   // A title that wraps is not a title: on a real screen «المصحف» broke after «المصح» and the «ف» fell to a second
   // line that the bar's own height cut off, while the six actions beside it were all fully drawn. The bar had room
