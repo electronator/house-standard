@@ -211,24 +211,48 @@ jobs:
             COPY=1
           fi
           APP_DIR="${{ inputs.app-dir }}"
+          # The version the project asks for, minor part included. AGP's versioned form is
+          #     compileSdk { version = release(37) { minorApiLevel = 1 } }
+          # which means 37.1. A reader that keeps only "37" asks the box for the wrong
+          # platform: on 2026-12-19 that check passed and the build then failed on the missing
+          # 37.1 with the reason truncated out of the log. A minor version is not decoration.
+          sdk_version() {
+            flat=$(tr '\n' ' ' < "$1")
+            dsl=$(printf '%s' "$flat" | grep -oE 'compileSdk[^{]{0,40}\{[^}]{0,200}release\([0-9]+\)[^}]{0,200}' | head -1)
+            if [ -n "$dsl" ]; then
+              major=$(printf '%s' "$dsl" | grep -oE 'release\([0-9]+\)' | head -1 | tr -dc '0-9')
+              minor=$(printf '%s' "$dsl" | grep -oE 'minorApiLevel[[:space:]]*=[[:space:]]*[0-9]+' | head -1 | tr -dc '0-9')
+              if [ -n "$minor" ]; then echo "$major.$minor"; else echo "$major"; fi
+              return 0
+            fi
+            printf '%s' "$flat" | grep -oE 'compileSdk(Version)?[[:space:]]*[=:]?[[:space:]]*[0-9]+' | head -1 | tr -dc '0-9'
+          }
           NEED=""
           for f in "$APP_DIR/app/build.gradle.kts" "$APP_DIR/app/build.gradle" "$APP_DIR/build.gradle.kts" "$APP_DIR/build.gradle"; do
             [ -f "$f" ] || continue
-            NEED=$(sed -n 's/.*compileSdk\(Version\)\{0,1\}[[:space:]]*[=:]\{0,1\}[[:space:]]*\([0-9][0-9]\).*/\2/p' "$f" | head -1)
+            NEED=$(sdk_version "$f")
             [ -n "$NEED" ] && break
           done
+          PLATFORM=""
           if [ -z "$NEED" ]; then
             echo "compileSdk not readable from the Gradle files; keeping a per-runner copy rather than guessing."
             COPY=1
-          elif ! { [ -d "$SYSTEM_SDK/platforms/android-$NEED" ] || ls -d "$SYSTEM_SDK/platforms/android-$NEED".* >/dev/null 2>&1; }; then
-            # ls over a literal unmatched glob exits non-zero even when the other argument
-            # exists, so the directory test must short-circuit first or this branch fires for
-            # every project and the alarm is worthless. It did exactly that on its first run.
-            # Not a fallback: the shared SDK is behind. This annotation is the alarm, so that
-            # the first project needing a platform the shared SDK lacks says so by name in a
-            # log somebody reads, instead of the rule decaying until nobody audits it.
-            echo "::warning::The shared SDK at $SYSTEM_SDK has no platforms/android-$NEED, which $GITHUB_REPOSITORY declares as its compileSdk. This build uses a per-runner copy so it can proceed. Put the shared SDK back in step with: sdkmanager --sdk_root=$SYSTEM_SDK \"platforms;android-$NEED\""
-            echo "- shared SDK behind: $GITHUB_REPOSITORY needs platforms;android-$NEED, which /opt/android-sdk does not carry" >> "$GITHUB_STEP_SUMMARY"
+          else
+            # Exact names, not a pattern. The box names a minor-versioned platform with its
+            # minor (android-37.0), so a project asking for 37 is matched to android-37.0 by
+            # name; a project asking for 37.1 is not, because 37.0 is a different platform.
+            for cand in "android-$NEED" "android-$NEED.0"; do
+              if [ -d "$SYSTEM_SDK/platforms/$cand" ]; then PLATFORM="$cand"; break; fi
+            done
+          fi
+          if [ -n "$NEED" ] && [ -z "$PLATFORM" ]; then
+            # Exact comparison, no glob. An earlier version accepted android-37.* as a match
+            # for a project asking for 37.1: it silenced a false alarm and created a false pass
+            # in the same edit, and the build then failed on the missing platform with the
+            # reason truncated out of the log. A glob is not a version comparison.
+            AVAILABLE=$(ls -1 "$SYSTEM_SDK/platforms" 2>/dev/null | paste -sd' ' -)
+            echo "::warning::The shared SDK at $SYSTEM_SDK has no platforms/android-$NEED, which $GITHUB_REPOSITORY declares as its compileSdk. The SDK carries: ${AVAILABLE:-nothing readable}. This build uses a per-runner copy so it can proceed, but a copy cannot supply a platform the box does not have. Install it with: sdkmanager --sdk_root=$SYSTEM_SDK \"platforms;android-$NEED\""
+            echo "- shared SDK behind: $GITHUB_REPOSITORY needs platforms;android-$NEED; /opt/android-sdk carries ${AVAILABLE:-nothing readable}" >> "$GITHUB_STEP_SUMMARY"
             COPY=1
           fi
           # Unconditional diagnostic. Every run prints what it actually resolved, so the
@@ -237,7 +261,11 @@ jobs:
           # how a buggy alarm ("the shared SDK has no android-34") reached a report as fact.
           echo "diagnostic: system SDK=$SYSTEM_SDK exists=$([ -d "$SYSTEM_SDK" ] && echo yes || echo no) writable=$([ -w "$SYSTEM_SDK" ] && echo yes || echo no)"
           echo "diagnostic: system SDK platforms: $(ls -1 "$SYSTEM_SDK/platforms" 2>/dev/null | paste -sd' ' -)"
-          echo "diagnostic: compileSdk wanted=${NEED:-unreadable}; platforms/android-34 in system SDK: $([ -d "$SYSTEM_SDK/platforms/android-34" ] && echo yes || echo no)"
+          if [ -n "$NEED" ]; then
+            echo "diagnostic: compileSdk wanted=$NEED; platform directory matched: ${PLATFORM:-none}"
+          else
+            echo "diagnostic: compileSdk unreadable from the Gradle files"
+          fi
           echo "diagnostic: HOME=$HOME"
           if [ "$COPY" = 0 ] && [ ! -x "$SYSTEM_SDK/platform-tools/adb" ]; then
             echo "System SDK has no platform-tools/adb; a per-runner copy is needed."
@@ -305,6 +333,9 @@ jobs:
           EXTRA_ARGS: ${{ inputs.gradle-args }}
         run: |
           set -eu
+          set -o pipefail
+          BUILD_LOG="${RUNNER_TEMP:-/tmp}/gradle-build.log"
+          : > "$BUILD_LOG"
           GRADLE=gradle
           if [ -x ./gradlew ]; then GRADLE=./gradlew; fi
           TASKS=":${{ inputs.module }}:assembleDebug"
@@ -320,7 +351,20 @@ jobs:
             "-Djava.io.tmpdir=${TMPDIR}" \
             "-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" \
             "-Pkotlin.compiler.execution.strategy=in-process" \
-            $TASKS $EXTRA_ARGS
+            $TASKS $EXTRA_ARGS 2>&1 | tee -a "$BUILD_LOG"
+
+      - name: Keep the build log when the build fails
+        # GitHub truncates a large step log and its raw archive is out of reach, so a failed
+        # build's reason can be unreadable exactly when it matters. On 2026-12-19 that left a
+        # failure classified from two stack frames. This is the same output, uploaded only
+        # when the build failed.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.debug }}-build-log
+          path: ${{ runner.temp }}/gradle-build.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Prove an installable APK exists
         # The build's exit code is not the claim; the file is. A step that reports success
@@ -428,6 +472,9 @@ jobs:
           EXTRA_ARGS: ${{ inputs.gradle-args }}
         run: |
           set -eu
+          set -o pipefail
+          BUILD_LOG="${RUNNER_TEMP:-/tmp}/gradle-build.log"
+          : > "$BUILD_LOG"
           GRADLE=gradle
           if [ -x ./gradlew ]; then GRADLE=./gradlew; fi
           # shellcheck disable=SC2086
@@ -435,7 +482,16 @@ jobs:
             "-Djava.io.tmpdir=${TMPDIR}" \
             "-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" \
             "-Pkotlin.compiler.execution.strategy=in-process" \
-            ":${{ inputs.module }}:bundleRelease" $EXTRA_ARGS
+            ":${{ inputs.module }}:bundleRelease" $EXTRA_ARGS 2>&1 | tee -a "$BUILD_LOG"
+      - name: Keep the build log when the release build fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.repository }}-${{ github.sha }}-release-build-log
+          path: ${{ runner.temp }}/gradle-build.log
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Prove an AAB exists
         working-directory: ${{ inputs.app-dir }}
         run: |
