@@ -97,6 +97,11 @@ jobs:
     # up a job. Hosted runners are stopped by the account's spending limit, not by us.
     runs-on: [self-hosted, Linux, X64, server-ci]
     timeout-minutes: ${{ inputs.job-timeout-minutes }}
+    outputs:
+      # Which SDK the debug job settled on, in place or copied. The release job takes this
+      # instead of running the same decision again: two copies of that logic in one file
+      # drift, and two jobs disagreeing about the SDK on one commit reads as flakiness.
+      sdk_home: ${{ steps.sdk.outputs.sdk_home }}
     steps:
       - name: Start from an empty workspace
         # The workspace outlives the job on a self-hosted runner, and the next job on this
@@ -173,6 +178,7 @@ jobs:
           gradle-version: ${{ inputs.gradle-version }}
 
       - name: Use the system SDK in place, and copy only when something is missing
+        id: sdk
         # Measured on a real debug build (2026-12-19): the build itself wrote nothing into
         # the SDK it was given. The only files newer than the build in the pilot's SDK were
         # the ones the old copy step had just written. So the root-owned system SDK can be
@@ -219,6 +225,7 @@ jobs:
             echo "platforms: $(ls -1 "$SYSTEM_SDK/platforms" | paste -sd' ' -)"
             echo "ANDROID_HOME=$SYSTEM_SDK" >> "$GITHUB_ENV"
             echo "ANDROID_SDK_ROOT=$SYSTEM_SDK" >> "$GITHUB_ENV"
+            echo "sdk_home=$SYSTEM_SDK" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "Per-runner SDK copy at $RUNNER_SDK."
@@ -240,6 +247,7 @@ jobs:
           fi
           echo "ANDROID_HOME=$RUNNER_SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$RUNNER_SDK" >> "$GITHUB_ENV"
+          echo "sdk_home=$RUNNER_SDK" >> "$GITHUB_OUTPUT"
           echo "platforms:"; ls -1 "$RUNNER_SDK/platforms" || true
 
       - name: Give the build a private temp directory
@@ -329,6 +337,11 @@ jobs:
     needs: debug-apk
     runs-on: [self-hosted, Linux, X64, server-ci]
     timeout-minutes: ${{ inputs.job-timeout-minutes }}
+    env:
+      # Whatever the debug job chose, not a second decision. The per-runner copy, when one
+      # was made, lives under the same HOME on the same machine, so it is still there.
+      ANDROID_HOME: ${{ needs.debug-apk.outputs.sdk_home }}
+      ANDROID_SDK_ROOT: ${{ needs.debug-apk.outputs.sdk_home }}
     steps:
       - name: Start from an empty workspace
         run: |
@@ -339,6 +352,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check the SDK the debug job chose is here
+        # This job does not decide the SDK, it takes the debug job's answer. That holds
+        # while one runner serves both jobs of this repository, and breaks the moment a
+        # second runner is added here: the debug job can then land on one runner and this
+        # job on the other, and the per-runner copy it was told about is not on this
+        # machine. Whoever adds a runner will not connect that change to this one, so the
+        # error names the likely cause rather than sending them to the SDK step.
+        run: |
+          set -eu
+          SDK="${{ needs.debug-apk.outputs.sdk_home }}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            echo "::error::The debug job used SDK '${SDK}' and that path does not exist in this job. This job takes the SDK path from the debug job's output rather than deciding again. If the debug job ran on a different runner than this one, that is the cause: a per-runner SDK copy lives under that runner's HOME. Check whether a second runner was added to this repository."
+            exit 1
+          fi
+          echo "SDK from the debug job, present in this job: $SDK"
       - name: Give setup-java a writable HOME
         run: |
           set -eu
