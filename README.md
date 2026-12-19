@@ -14,8 +14,9 @@ was good. This file is the level.
 - `standard/arabic.md` — the Arabic rules, each with the defect it already cost us.
 - `checks/check.mjs` — the enforcement. It does not judge beauty; it makes it impossible to
   silently ship a Latin digit in an Arabic sentence, money with no currency, a size off the
-  scale, a space off the scale, a colour outside the palette, a horizontal overflow at 390,
-  a printed zero-piastre, or Arabic prose under 16px.
+  scale, a space off the scale, a colour outside the palette, a colour, a size or a space
+  written in a `style` attribute, a horizontal overflow at 390, a printed zero-piastre,
+  Arabic prose under 16px, or a navigation that is a row rather than a sidebar.
 
 ## Where the values come from
 

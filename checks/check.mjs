@@ -116,7 +116,14 @@ function measure(cfg) {
       const v = px(s[prop] || 0);
       if (v > 0 && !SPACE.has(Math.round(v))) { add("space-scale", el, `${prop} ${v}px is not on the scale`, ""); break; }
     }
-    // 8. colour off the palette
+    // 8. a value written in a style attribute: it lives in a class, or it lives in 85 places
+    const st = el.getAttribute("style") || "";
+    if (st) {
+      const props = st.split(";").map((x) => x.split(":")[0].trim().toLowerCase()).filter(Boolean);
+      const bad = props.filter((p) => /^(color|background|background-color|font-size|margin|margin-(top|right|bottom|left|inline|inline-start|inline-end|block|block-start|block-end)|padding|padding-(top|right|bottom|left|inline|inline-start|inline-end|block|block-start|block-end)|gap|row-gap|column-gap)$/.test(p));
+      if (bad.length) add("inline-style", el, `style attribute carries ${bad.join(", ")}`, "");
+    }
+    // 9. colour off the palette
     for (const prop of ["color", "backgroundColor"]) {
       const v = s[prop];
       const key = rgbOf(v);
@@ -171,7 +178,7 @@ async function run(target, width) {
 
 if (has("selftest")) {
   const bad = resolve(HERE, "fixtures/bad.html"), good = resolve(HERE, "fixtures/good.html");
-  const want = ["digit-set", "currency", "type-scale", "space-scale", "palette", "overflow-390", "zero-piastre", "arabic-floor", "nav-horizontal"];
+  const want = ["digit-set", "currency", "type-scale", "space-scale", "palette", "inline-style", "overflow-390", "zero-piastre", "arabic-floor", "nav-horizontal"];
   const b = await run({ url: "file://" + bad }, 390);
   const g = await run({ url: "file://" + good }, 390);
   const got = new Set((b.findings || []).map((f) => f.rule));
