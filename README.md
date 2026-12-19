@@ -82,3 +82,28 @@ How to report a number, therefore:
 
 Not "the screens are clean". The second sentence is the one that gets believed, and the first
 is the one that was true.
+
+## Evidence: how a frame is taken
+
+A frame is evidence only if it was taken the way the screen is actually seen. Three rules, each
+of them paid for:
+
+**Never `fullPage`.** Chrome widens the viewport to capture the whole document, and a
+`position: fixed` element is painted where it was at capture time, not where it sits in the
+page. The picture then shows a bar or a floating button lying across a card, and a reader
+concludes the content is covered when it is not. Measured twice in one day on two products: a
+panel's 390 overview, where the page was correct and the capture was not; and a shop screen,
+where a floating button appeared over a card while the measurement said the bar was fixed at
+731–800, the page carried 92px of bottom padding, and the last card ended at 692. If a
+`fullPage` capture is unavoidable for some other purpose, every fixed element in it is out of
+judgement - the frame cannot testify about them.
+
+**Wait for the thing the frame claims to show, not for `load`.** `load` fires when the
+document and its assets are done; it says nothing about whether the data arrived, the list
+rendered or the dialog opened. A capture taken on `load` is a picture of a screen mid-thought,
+and the finding it produces will be about the harness. Wait on the selector whose presence
+makes the claim true.
+
+**Name the width.** A frame is evidence at the width it was taken and at no other. A capture at
+1440 says nothing about 390, and a capture at a viewport that was widened to fit the document
+says nothing about either.
