@@ -53,6 +53,12 @@ A screen is done when it passes the check **and** has been looked at, at 1440, 7
 by a person who read the render rather than the code. The check catches what is measurable;
 it cannot catch a page that is compliant and still reads as a developer's placeholder.
 
+Two products proved it on the same day. A Quran reader built, installed, launched and listed its surahs with
+correct verse counts while its own name was clipped to «المصح» in the header. A legal-documents app opened on an
+onboarding page whose English sentence ended in «.minutes». Both builds were green, both apps ran, both screens were
+wrong. Neither defect was reachable from the source or from a passing test - only from a frame, taken at a real
+width, and read.
+
 ## Two gates, not one
 
 There are two rule sets in this repository's orbit and they answer different questions. A
