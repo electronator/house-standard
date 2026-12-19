@@ -27,6 +27,13 @@ Three rules came out of it:
 - **Split a file into parts when the parts fit the transfer and there is a route at the far
   end; do not split when the parts fit and there is still no route.** Say which case you are
   in when you split, so the next reader knows why it was acceptable this time.
+- **A green that was never tested as red is the same defect as a red that never ran.** Both
+  leave a reader unable to tell a passing check from an absent one. This pipeline has one of
+  each from the same day: an SDK alarm that fired on every project because an unmatched glob
+  made `ls` exit non-zero, so the red carried no information and still reached a report as a
+  finding, and a guard that inspected the wrong tree and blocked a step that worked. The rule
+  for both is the same one: make the check fail on purpose once, and make it pass on purpose
+  once, before anybody trusts what it says.
 
 ## Adding an app
 
