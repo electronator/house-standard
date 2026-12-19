@@ -52,3 +52,33 @@ with `CHROME`).
 A screen is done when it passes the check **and** has been looked at, at 1440, 768 and 390,
 by a person who read the render rather than the code. The check catches what is measurable;
 it cannot catch a page that is compliant and still reads as a developer's placeholder.
+
+## Two gates, not one
+
+There are two rule sets in this repository's orbit and they answer different questions. A
+number from one of them is not a number from the other, and a report that does not say which
+gate it came from is not a measurement.
+
+**`checks/check.mjs` — the gate.** Eleven rules: digit set, currency, type scale, space scale,
+palette, inline style, overflow at 390, zero piastres, Arabic floor, horizontal navigation,
+header rows. This is what a product passes to be called migrated. `--selftest` proves the rules
+fire on a deliberately wrong page.
+
+**`checks/selfcheck.mjs` — the self-test rules.** Touch targets, money form, the middle dot,
+the text floor, and whether the font stack actually loaded. These are the rules this standard
+was built with, and a product that passes the gate can still fail every one of them: nashr read
+0 on the gate at 390 and 768 and 1440 while 53 of these were live on the same screens.
+
+Neither set is a superset. The touch-target rule does not live in `check.mjs` because it needs
+a hit-area judgement the gate cannot make for a page in general: a 20px checkbox inside a 44px
+label is a 44px target, and a 20px checkbox with nothing around it is a 20px target. The rule
+resolves the label before it judges, and `checks/fixtures/touch-label.html` (passes) and
+`checks/fixtures/touch-bare.html` (fails, `20x20 < 44x44`) keep it honest in both directions.
+
+How to report a number, therefore:
+
+> **gate:** 0 findings at 390, 768 and 1440 across fifteen screens (45 measurements)
+> **self-test:** 0 at 390 after the label fix
+
+Not "the screens are clean". The second sentence is the one that gets believed, and the first
+is the one that was true.
