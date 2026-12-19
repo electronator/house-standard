@@ -4,6 +4,30 @@ Every Android app is built by one workflow, `.github/workflows/android-build.yml
 repository. A project does not copy the steps into its own repository; it adds a caller that
 names this file, the commit it is pinned to, and the path to its Gradle project.
 
+## The rule that produced the rest of this file
+
+A check that has only ever been run in the direction that makes it fire has not been tested.
+
+Every guard, alarm and diagnostic in the shared workflow has been made to fire on purpose,
+and made to stay silent on a case where it should not fire, before it was trusted. One day of
+this pipeline produced four of the same mistake: an alarm that fired on every project because
+an unmatched glob made `ls` exit non-zero, a green that was never tried as red, a guard that
+blocked a working step because it inspected the wrong tree, and a size problem diagnosed
+without measuring what the size was made of.
+
+Three rules came out of it:
+
+- **Before a diagnostic goes in, run it on a case where it must be silent.** A diagnostic that
+  fires on a normal case teaches the reader to skip it, and a reader who skips it will believe
+  the wrong one. The SDK lines now print unconditionally, so a run cannot be silent about the
+  path it took.
+- **Measure what is big before choosing a smaller artifact.** A 30 MB debug APK whose native
+  libraries total 60 KB across four ABIs is not an ABI problem; it is 42 MB of dex. A
+  single-ABI build would have cost a run and changed nothing.
+- **Split a file into parts when the parts fit the transfer and there is a route at the far
+  end; do not split when the parts fit and there is still no route.** Say which case you are
+  in when you split, so the next reader knows why it was acceptable this time.
+
 ## Adding an app
 
 Create `.github/workflows/android.yml` in the app's repository:
@@ -32,8 +56,8 @@ once by hand. A caller in a repository with no runner queues forever and produce
 that is the first thing to check when a run does not start.
 
 What the shared workflow does: checks out, sets up JDK 17 and Gradle, makes the root-owned
-SDK at `/opt/android-sdk` usable, gives the build a private temp directory, runs
-`:module:assembleDebug`, fails if no APK came out, and uploads it as
+SDK at `/opt/android-sdk` usable, gives the build a private temp directory, prints the SDK path it
+resolved and whether that is the system SDK, runs `:module:assembleDebug`, fails if no APK came out, and uploads it as
 `<owner>-<repo>-<full sha>-debug-apk`. It needs no keystore and no secrets, because a debug
 APK is signed with the debug key Gradle generates.
 
@@ -68,4 +92,6 @@ empty output directory is the failure mode this exists to prevent.
 
 ## Current pin
 
-`e1ae3aa7c612c90d25b8d84e889fbace698ee7c3`
+`6376556c5d12f9b12248c8e46e9c46a6d90de3fe`, carried by all three callers
+(bookverse, quran-offline, kanz-almohamy). The pin moves by rolling it out one caller at a
+time.
