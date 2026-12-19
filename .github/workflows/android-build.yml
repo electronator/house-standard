@@ -231,10 +231,19 @@ jobs:
             echo "- shared SDK behind: $GITHUB_REPOSITORY needs platforms;android-$NEED, which /opt/android-sdk does not carry" >> "$GITHUB_STEP_SUMMARY"
             COPY=1
           fi
+          # Unconditional diagnostic. Every run prints what it actually resolved, so the
+          # in-place-or-copied question is answered by a log line rather than by a report.
+          # The previous version printed this only inside the branch it had chosen, which is
+          # how a buggy alarm ("the shared SDK has no android-34") reached a report as fact.
+          echo "diagnostic: system SDK=$SYSTEM_SDK exists=$([ -d "$SYSTEM_SDK" ] && echo yes || echo no) writable=$([ -w "$SYSTEM_SDK" ] && echo yes || echo no)"
+          echo "diagnostic: system SDK platforms: $(ls -1 "$SYSTEM_SDK/platforms" 2>/dev/null | paste -sd' ' -)"
+          echo "diagnostic: compileSdk wanted=${NEED:-unreadable}; platforms/android-34 in system SDK: $([ -d "$SYSTEM_SDK/platforms/android-34" ] && echo yes || echo no)"
+          echo "diagnostic: HOME=$HOME"
           if [ "$COPY" = 0 ] && [ ! -x "$SYSTEM_SDK/platform-tools/adb" ]; then
             echo "System SDK has no platform-tools/adb; a per-runner copy is needed."
             COPY=1
           fi
+          echo "diagnostic: decision COPY=$COPY; this job will build against $([ "$COPY" = 0 ] && echo "$SYSTEM_SDK, equal to /opt/android-sdk: yes" || echo "$RUNNER_SDK, equal to /opt/android-sdk: no")"
           if [ "$COPY" = 0 ]; then
             echo "SDK: $SYSTEM_SDK used in place, read-only. Nothing copied."
             echo "platforms: $(ls -1 "$SYSTEM_SDK/platforms" | paste -sd' ' -)"
