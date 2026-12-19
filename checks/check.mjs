@@ -123,7 +123,14 @@ function measure(cfg) {
       if (key && !PAL.has(key) && !(prop === "backgroundColor" && key === "0,0,0")) { add("palette", el, `${prop} rgb(${key}) is not in the palette`, ""); break; }
     }
   }
-  // 9. horizontal overflow at the narrow width
+  // 9. the primary navigation is a sidebar, never a row across the top
+  for (const nav of [...document.querySelectorAll('nav,[role="navigation"],.nav,.tabs,.topnav,.navbar')].filter(visible)) {
+    const r = nav.getBoundingClientRect();
+    const items = nav.querySelectorAll('a,button').length;
+    if (items >= 3 && r.width > r.height * 3) add("nav-horizontal", nav, `navigation is a row, not a sidebar (${Math.round(r.width)}x${Math.round(r.height)}, ${items} items)`, "");
+    else if (nav.closest("header")) add("nav-horizontal", nav, "navigation sits inside the top bar; the bar holds the name, the account and search only", "");
+  }
+  // 10. horizontal overflow at the narrow width
   const de = document.documentElement;
   if (de.scrollWidth > de.clientWidth + 1) {
     const wide = all.filter((e) => e.getBoundingClientRect().right > de.clientWidth + 1).slice(0, 3).map((e) => path(e));
@@ -164,7 +171,7 @@ async function run(target, width) {
 
 if (has("selftest")) {
   const bad = resolve(HERE, "fixtures/bad.html"), good = resolve(HERE, "fixtures/good.html");
-  const want = ["digit-set", "currency", "type-scale", "space-scale", "palette", "overflow-390", "zero-piastre", "arabic-floor"];
+  const want = ["digit-set", "currency", "type-scale", "space-scale", "palette", "overflow-390", "zero-piastre", "arabic-floor", "nav-horizontal"];
   const b = await run({ url: "file://" + bad }, 390);
   const g = await run({ url: "file://" + good }, 390);
   const got = new Set((b.findings || []).map((f) => f.rule));

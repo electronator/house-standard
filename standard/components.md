@@ -53,14 +53,29 @@ adjective. Colours are roles from `foundations.md`.
 
 ## Navigation
 
-- **One navigation.** A sidebar (right in RTL) from 900px, a drawer from the same edge below
-  it, 44px rows, 16px labels, active row = 12% accent tint + 4px marker on the inline-start
-  edge. Never a second nav (a dropdown, a tab strip) repeating the same destinations.
-- Groups of more than 8 items get named sections; a flat list of 17 is a wall.
-- Drawer: 44×44 button in the header, scrim, close control, Escape, focus moves in and
-  returns to the button. Closed, it is not in the accessibility tree; the items stay in the
-  DOM.
-- The current page is named by the page title, not only by the highlighted row.
+**The navigation is a sidebar. Always. In every panel, on every screen, at every width.**
+
+Not a row of tabs across the top, not a strip under the header, not a set of links in the
+header. A horizontal row of destinations is a violation in its own right — not a layout
+compromise that only breaks on a phone. It was reported once as "collapses to five lines at
+390" and that was the wrong diagnosis: it should never have been horizontal in the first
+place. The owner has said this more than once; it is a hard rule, and `check.mjs` fails a page
+whose primary navigation is a row (`nav-horizontal`).
+
+- **Sidebar**, right edge in Arabic, left in English: 260px, 240px below 1100px. Rows 44px,
+  labels 16px, active row = 12% accent tint plus a 4px marker on the inline-start edge.
+- **Below 900px** the sidebar becomes a drawer that slides in from the same edge, opened by a
+  44×44 button in the header. Never a scrolling tab strip, never a wrapped row.
+- **One navigation.** A second control that repeats the same destinations — a dropdown that
+  shows the current section, a duplicated tab row — is a defect even when both work.
+- **The top bar holds the product name, the account, search, and the language or theme
+  switch. It never holds destinations.**
+- Groups of more than eight items get named sections; a flat list of seventeen is a wall, not
+  a menu.
+- The current page is named by the page title as well as the highlighted row: a highlighted
+  row alone tells a returning reader nothing on a screen they have not scrolled.
+- Drawer behaviour: scrim, close control, Escape, focus moves in and returns to the button.
+  Closed, it is not in the accessibility tree; its items stay in the DOM.
 
 ## Badge and pill
 

@@ -11,10 +11,19 @@
   .row{display:flex;gap:8px;align-items:center}
   .label{font-size:16px;color:#5B6673}
   .money{font-size:18px;font-weight:600;color:#17202A}
+  .side{display:flex;flex-direction:column;gap:4px;width:240px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:8px;margin-bottom:16px}
+  .side a{display:flex;align-items:center;min-height:44px;padding:0 12px;font-size:16px;color:#17202A;text-decoration:none;border-radius:8px}
   .btn{background:#7B2448;color:#FFFFFF;border-radius:12px;padding:12px 16px;font-size:16px;font-weight:600;border:0;min-height:44px}
 </style>
 </head>
 <body>
+  <nav class="side" aria-label="التنقل الرئيسي">
+    <a href="#overview">لوحة الكاتب</a>
+    <a href="#books">الكتب</a>
+    <a href="#sales">المبيعات</a>
+    <a href="#settings">الإعدادات</a>
+  </nav>
+  <main>
   <h1>لوحة الكاتب</h1>
   <div class="card">
     <div class="row"><span class="label">إجمالي المبيعات</span><span class="money" data-money>٣٬١٤٠ ج.م و٥٠ قرش</span></div>
@@ -24,5 +33,6 @@
     <p>نُشر اليوم فصلان، ويبقى فصل واحد في المراجعة قبل السابعة مساءً.</p>
     <button class="btn" type="button">افتح جدول النشر</button>
   </div>
+  </main>
 </body>
 </html>
