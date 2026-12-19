@@ -202,8 +202,8 @@ jobs:
           if [ -z "$NEED" ]; then
             echo "compileSdk not readable from the Gradle files; keeping a per-runner copy rather than guessing."
             COPY=1
-          elif [ ! -d "$SYSTEM_SDK/platforms/android-$NEED" ]; then
-            echo "System SDK has no platforms/android-$NEED, which this project asks for; a per-runner copy is needed."
+          elif ! ls -d "$SYSTEM_SDK/platforms/android-$NEED" "$SYSTEM_SDK/platforms/android-$NEED".* >/dev/null 2>&1; then
+            echo "System SDK has no platforms/android-$NEED (or android-$NEED.x), which this project asks for; a per-runner copy is needed."
             COPY=1
           fi
           if [ "$COPY" = 0 ] && [ ! -x "$SYSTEM_SDK/platform-tools/adb" ]; then
