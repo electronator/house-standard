@@ -158,15 +158,20 @@ jobs:
           echo "project root: $APP_DIR"
 
       - name: Give setup-java a writable HOME
-        # setup-java writes a Maven toolchains file into $HOME/.m2. On the hardened runner
-        # instances $HOME is /opt/actions-runner, which is mounted read-only, and the step
-        # dies with "EROFS: read-only file system, open .../toolchains.xml" before anything
-        # is built. Pointing HOME at a directory the job owns makes the definition work on
-        # both the read-only and the writable runner without changing either machine.
+        # setup-java writes a Maven toolchains file into $HOME/.m2, and on the hardened runner
+        # instances the account home is another repository's runner directory. Pointing HOME
+        # at a directory the job owns keeps the write inside this job on any machine.
+        #
+        # The line below prints what the job resolved, unconditionally, because a run that
+        # fails later must still answer "which HOME did this use" from its own log rather
+        # than from someone's reading of it.
         run: |
           set -eu
           mkdir -p "${{ runner.temp }}/home/.m2"
           echo "HOME=${{ runner.temp }}/home" >> "$GITHUB_ENV"
+          echo "HOME for this job: ${{ runner.temp }}/home"
+          echo "account home from passwd: $(getent passwd "$(id -un)" | cut -d: -f6)"
+          echo "HOME seen by the shell before this step: ${HOME:-unset}"
 
       - uses: actions/setup-java@v4
         with:
@@ -174,6 +179,13 @@ jobs:
           java-version: ${{ inputs.java-version }}
 
       - uses: gradle/actions/setup-gradle@v4
+        # This action writes a Maven toolchains file into the home directory it resolves, and
+        # it resolves that from the account rather than from GITHUB_ENV: run 50472024622 died
+        # with EROFS on /opt/actions-runner/.m2/toolchains.xml, which is the account home and
+        # another repository's runner directory. A step-level HOME is what it actually reads.
+        env:
+          HOME: ${{ runner.temp }}/home
+          GRADLE_USER_HOME: ${{ runner.temp }}/home/.gradle
         with:
           gradle-version: ${{ inputs.gradle-version }}
 
@@ -377,6 +389,13 @@ jobs:
           distribution: temurin
           java-version: ${{ inputs.java-version }}
       - uses: gradle/actions/setup-gradle@v4
+        # This action writes a Maven toolchains file into the home directory it resolves, and
+        # it resolves that from the account rather than from GITHUB_ENV: run 50472024622 died
+        # with EROFS on /opt/actions-runner/.m2/toolchains.xml, which is the account home and
+        # another repository's runner directory. A step-level HOME is what it actually reads.
+        env:
+          HOME: ${{ runner.temp }}/home
+          GRADLE_USER_HOME: ${{ runner.temp }}/home/.gradle
         with:
           gradle-version: ${{ inputs.gradle-version }}
       - name: Give the build a private temp directory
